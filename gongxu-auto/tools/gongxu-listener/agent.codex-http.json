@@ -1,0 +1,18 @@
+{
+  "command": [
+    "codex",
+    "exec",
+    "--skip-git-repo-check",
+    "--ephemeral",
+    "--sandbox",
+    "read-only",
+    "-c",
+    "model_providers.openai.supports_websockets=false",
+    "-c",
+    "mcp_servers.hf-mcp-server.enabled=false",
+    "-"
+  ],
+  "events": [
+    "quiz"
+  ]
+}

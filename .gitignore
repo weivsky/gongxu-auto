@@ -1,0 +1,4 @@
+.env
+.env.*
+agent.codex-chat.json
+*.log

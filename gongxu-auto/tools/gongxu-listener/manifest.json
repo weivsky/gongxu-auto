@@ -1,0 +1,30 @@
+{
+  "manifest_version": 3,
+  "name": "公需课本地监听器",
+  "version": "0.2.0",
+  "description": "在本机记录深圳市教师教育网的答题弹窗、换节和播放结束。",
+  "permissions": [
+    "storage",
+    "alarms"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.0755tt.com/video*"
+      ],
+      "js": [
+        "listener.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "host_permissions": [
+    "http://127.0.0.1/*"
+  ]
+}

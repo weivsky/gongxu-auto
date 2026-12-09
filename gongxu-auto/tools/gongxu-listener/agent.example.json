@@ -1,0 +1,9 @@
+{
+  "command": [
+    "your-agent.exe"
+  ],
+  "input": "json",
+  "events": [
+    "quiz"
+  ]
+}

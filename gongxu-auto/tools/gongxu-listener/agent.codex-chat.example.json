@@ -1,0 +1,11 @@
+{
+  "command": [
+    "node",
+    "queue-to-chat.mjs",
+    "YOUR-CODEX-CHAT-UUID"
+  ],
+  "input": "json",
+  "events": [
+    "quiz"
+  ]
+}
