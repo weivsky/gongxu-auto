@@ -1,9 +1,18 @@
 {
   "command": [
-    "your-agent.exe"
+    "your-agent.exe",
+    "wake"
   ],
   "input": "json",
   "events": [
     "quiz"
-  ]
+  ],
+  "fallback": {
+    "command": [
+      "your-agent.exe",
+      "check"
+    ],
+    "input": "json",
+    "minutes": 5
+  }
 }

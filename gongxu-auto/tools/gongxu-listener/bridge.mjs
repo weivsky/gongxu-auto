@@ -15,6 +15,14 @@ const token = process.env.GONGXU_BRIDGE_TOKEN || randomBytes(32).toString("hex")
 if (token.length < 32) throw new Error("连接令牌至少需要 32 个字符。");
 const seen = new Set();
 let running = false;
+let fallbackTimer;
+let fallbackEvent;
+const fallbackMinutes = config.fallback?.minutes ?? 5;
+if (config.fallback && (!Array.isArray(config.fallback.command) ||
+    !config.fallback.command.length || config.fallback.command.some(arg => typeof arg !== "string" || !arg.length) ||
+    !Number.isSafeInteger(fallbackMinutes) || fallbackMinutes < 1 || fallbackMinutes > 1440)) {
+  throw new Error("fallback 需要 command 参数数组和 1 至 1440 的 minutes。");
+}
 
 function authorized(request) {
   const received = Buffer.from(request.headers.authorization ?? "");
@@ -69,33 +77,76 @@ async function handle(request, response) {
     response.writeHead(204).end();
     return;
   }
+  if (fallbackTimer) {
+    fallbackEvent = event;
+    response.writeHead(204).end();
+    return;
+  }
   if (running) {
     response.writeHead(503).end();
     return;
   }
+  if (config.fallback?.mode === "timer-only") {
+    startFallback(event);
+    response.writeHead(204).end();
+    return;
+  }
+  launch(command, event, response);
+}
 
-  const prefix = config.input === "json" ? "" :
-    "收到深圳市教师教育网的本地课程事件。若能读取已登录的课程页，按 gongxu-auto 核对当前状态；若没有浏览器工具，报告事件即可。只处理与事件匹配的当前课程。\n";
+function startFallback(event) {
+  if (fallbackTimer) return;
+  if (!config.fallback) {
+    console.error("未配置定时检查命令。可在当前智能体内按 gongxu-auto 设置定时任务。");
+    return;
+  }
+  fallbackEvent = event;
+  console.log("已切换为定时检查，每 " + fallbackMinutes + " 分钟一次");
+  fallbackTimer = setInterval(() => {
+    if (!running) launch(config.fallback.command, fallbackEvent);
+  }, fallbackMinutes * 60_000);
+}
+
+function launch(args, event, response) {
+  const isWake = Boolean(response);
+  const payload = isWake ? event : {
+    type: "check", course: event.course, at: Date.now()
+  };
+  const inputMode = isWake ? config.input : config.fallback.input;
+  const prefix = inputMode === "json" ? "" : (isWake ?
+    "收到深圳市教师教育网的本地课程事件。按 gongxu-auto 核对匹配的可见弹窗；若无法访问浏览器，报告限制。\n" :
+    "按 gongxu-auto 检查当前已登录的指定课程，处理可见答题弹窗。课程完成时报告并停止。\n");
+
   running = true;
   const { GONGXU_BRIDGE_TOKEN: ignored, ...environment } = process.env;
-  const child = spawn(command[0], command.slice(1), {
+  const child = spawn(args[0], args.slice(1), {
     env: environment, shell: false, windowsHide: true, stdio: ["pipe", "inherit", "inherit"]
   });
   child.stdin.on("error", error => console.error("智能体输入失败", error.message));
-  child.once("error", error => {
-    running = false;
-    console.error("智能体启动失败", error.message);
-    if (!response.headersSent) response.writeHead(503).end();
-  });
   child.once("spawn", () => {
-    seen.add(event.id);
-    if (seen.size > 512) seen.delete(seen.values().next().value);
-    response.writeHead(202).end();
-    child.stdin.end(prefix + JSON.stringify(event) + "\n");
+    if (isWake) {
+      seen.add(event.id);
+      if (seen.size > 512) seen.delete(seen.values().next().value);
+      response.writeHead(202).end();
+    }
+    child.stdin.end(prefix + JSON.stringify(payload) + "\n");
   });
-  child.once("exit", (code, signal) => {
+  child.once("error", error => {
+    console.error("智能体启动失败", error.message);
+    if (isWake) {
+      startFallback(event);
+      if (!response.headersSent) response.writeHead(fallbackTimer ? 204 : 503).end();
+    }
+  });
+  child.once("close", (code, signal) => {
     running = false;
     console.log("智能体退出", { event: event.id, code, signal });
+    if (isWake && code !== 0) startFallback(event);
+    if (!isWake && code === 10) {
+      clearInterval(fallbackTimer);
+      fallbackTimer = undefined;
+      console.log("定时检查已结束");
+    }
   });
 }
 
